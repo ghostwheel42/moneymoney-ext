@@ -25,4 +25,9 @@ This repository contains some extensions for [MoneyMoney](https://moneymoney-app
 
 ## Development
 
-Format with `stylua .` and lint with `selene .`; configs are `stylua.toml`, `selene.toml` and the MoneyMoney API definition `moneymoney.yml`.
+Needs [Task](https://taskfile.dev), Lua, StyLua and selene.
+
+- `task format`: format with StyLua
+- `task lint`: `stylua --check` and `selene` (configs `stylua.toml`, `selene.toml`, MoneyMoney API definition `moneymoney.yml`)
+- `task test`: round-trip test `tests/roundtrip.lua` in three time zones
+- `task ci`: the GitHub Actions job (`tools/ci.sh`) locally in its container image, run as linux/amd64 since selene has no arm64 Linux build

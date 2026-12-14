@@ -1,0 +1,67 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  // Renovate baseline for own projects; copy to the repo root as renovate.json5.
+  // One PR for all regular minor and patch updates (automerged once CI is green), one for
+  // all security fixes, one per major. Rules are evaluated in order, the last match wins:
+  // project-specific rules go after these.
+  "extends": ["config:recommended"],
+  // new releases wait three days: broken releases are usually pulled by then
+  "minimumReleaseAge": "3 days",
+  // Renovate merges itself, on a later run and only with every CI check green; the
+  // platform's native auto-merge could merge a repo without required checks at once
+  "platformAutomerge": false,
+  "osvVulnerabilityAlerts": true,
+  "vulnerabilityAlerts": {
+    // all security fixes in one PR, apart from the regular group so a failing regular
+    // bump does not hold back a fix; no release-age wait, merged by a person
+    "groupName": "security updates",
+    "minimumReleaseAge": null,
+    "automerge": false,
+  },
+  "packageRules": [
+    {
+      // all regular minor and patch updates in one PR; Renovate merges it only when the
+      // branch's CI checks pass, so a repo without CI never automerges
+      "matchUpdateTypes": ["minor", "patch", "digest"],
+      "groupName": "dependencies (non-major)",
+      "automerge": true,
+    },
+    {
+      // every major in its own PR, merged by a person after reading the release notes
+      "matchUpdateTypes": ["major"],
+      "automerge": false,
+    },
+    // Repos where a merge deploys to production and the tests mock the dependency: add
+    // as the last rule
+    //   { "matchPackageNames": ["*"], "automerge": false },
+  ],
+  // dependencies pinned only in a lock file (e.g. unversioned pyproject.toml + uv.lock)
+  // get no update without lock file maintenance; Renovate's default schedule, merged by a
+  // person
+  "lockFileMaintenance": {
+    "enabled": true,
+    "automerge": false,
+  },
+  "customManagers": [
+    {
+      // pins outside manifests, annotated on the line above:
+      //   # renovate: datasource=<datasource> depName=<name> [versioning=<scheme>]
+      //   NAME=<version> | NAME: <version> | readonly NAME="<version>"
+      "customType": "regex",
+      "managerFilePatterns": [
+        "**/*.sh",
+        "**/*.env",
+        "**/Makefile",
+        "**/*.mk",
+        "**/Taskfile*.y*ml",
+        "**/Dockerfile*",
+        "**/Containerfile*",
+        "**/.forgejo/workflows/*.y*ml",
+        "**/.github/workflows/*.y*ml",
+      ],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: versioning=(?<versioning>\\S+))?\\n[^\\n]*?[=:] *\"?(?<currentValue>[^\"\\s]+)\"?",
+      ],
+    },
+  ],
+}

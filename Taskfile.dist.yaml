@@ -1,0 +1,59 @@
+# moneymoney-ext tasks; a local Taskfile.yml overrides this file (git-ignored)
+---
+version: "3"
+
+vars:
+  # CI job image, read from the workflow so `task ci` runs in the same image
+  CI_IMAGE:
+    sh: |-
+      sed -n 's/^ *image: *//p' .github/workflows/ci.yml | head -n 1
+  # container engine: docker (colima on macOS) or podman
+  CONTAINER:
+    sh: command -v docker >/dev/null 2>&1 && echo docker || echo podman
+  # named volume holding the CI job's home (installed tools, caches) between runs
+  CI_VOLUME: "{{base .ROOT_DIR}}-ci-home"
+  # Debian names the interpreter lua5.4, Homebrew lua
+  LUA:
+    sh: command -v lua5.4 || command -v lua
+
+set: [e, u, pipefail]
+
+tasks:
+  default:
+    aliases: [help]
+    desc: List the tasks
+    silent: true
+    cmds:
+      - task --list
+
+  format:
+    desc: Format the code
+    cmds:
+      - stylua .
+
+  lint:
+    desc: Run the linters
+    cmds:
+      - stylua --check .
+      - selene .
+
+  test:
+    desc: Run the round-trip test in time zones with and without DST
+    cmds:
+      - for: [Europe/Berlin, America/New_York, UTC]
+        cmd: TZ={{.ITEM}} {{.LUA}} tests/roundtrip.lua
+
+  ci:
+    desc: Run the CI job locally in its container image (same script as CI)
+    cmds:
+      # selene has Linux release binaries for x86_64 only
+      - >-
+        {{.CONTAINER}} run --rm --platform linux/amd64
+        --volume "{{.ROOT_DIR}}:/src" --workdir /src
+        --volume "{{.CI_VOLUME}}:/root"
+        "{{.CI_IMAGE}}" tools/ci.sh
+
+  ci:clean:
+    desc: Remove the CI job's cached tools and caches
+    cmds:
+      - "{{.CONTAINER}} volume rm --force {{.CI_VOLUME}}"

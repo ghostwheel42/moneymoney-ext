@@ -1,0 +1,25 @@
+---
+# Runs tools/ci.sh (Lua, pinned task, stylua and selene, then `task lint test`), the same
+# script `task ci` runs locally in the same image. Renovate keeps the pins current.
+name: ci
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    container:
+      image: buildpack-deps:trixie
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+      - name: Lint and test
+        run: tools/ci.sh
