@@ -132,7 +132,7 @@ local function parse_string(str, pos, val)
       if c == nil or c < 128 or c > 191 then -- 0b10xxxxxx
         error({
           msg = 'invalid utf-8 codepoint in string',
-          token = str:sub(pos, pos + s):gsub('.', function(c) return string.format('%02x', c:byte()) end),
+          token = str:sub(pos, pos + s):gsub('.', function(b) return string.format('%02x', b:byte()) end),
           pos = pos
         })
       end
@@ -167,8 +167,12 @@ local parsers = {
   ['"'] = parse_string,
   ['-'] = parse_number,
 }
-for i = 0, 9 do parsers[tostring(i)] = parse_number end
-for s, _ in pairs(literals) do parsers[s:sub(1, 1)] = parse_literal end
+for i = 0, 9 do
+  parsers[tostring(i)] = parse_number
+end
+for s, _ in pairs(literals) do
+  parsers[s:sub(1, 1)] = parse_literal
+end
 
 -- json parser
 function parse_json(str, pos, stop)
@@ -236,7 +240,7 @@ local function validate_bool(i, key, value)
   invalid_value(i, key, value)
 end
 
-local function validate_ignore(i, key, value)
+local function validate_ignore(_i, _key, _value)
   return nil
 end
 
@@ -268,7 +272,7 @@ local validators = {
 }
 
 -- import
-function ReadTransactions(account)
+function ReadTransactions(_account)
   -- read file
   local data = assert(io.read("*all"))
 

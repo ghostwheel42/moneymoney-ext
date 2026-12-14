@@ -44,7 +44,7 @@ local function dumpTable(arg)
 end
 
 -- format functions
-local function format_quote(v, i)
+local function format_quote(v, _i)
   if v == '' then
     return nil
   else
@@ -52,16 +52,16 @@ local function format_quote(v, i)
   end
 end
 
-local function format_string(v, i)
+local function format_string(v, _i)
   return string.format('%s', v)
 end
 
-local function format_date(v, i)
+local function format_date(v, _i)
   -- local time, as MoneyMoney and json-import.lua (os.time) treat timestamps
   return json_quote(os.date('%Y-%m-%dT%T', v))
 end
 
-local function format_skip(v, i)
+local function format_skip(_v, _i)
   return nil
 end
 
@@ -104,7 +104,7 @@ function WriteHeader(account, startDate, endDate, transactionCount)
   first = true
 end
 
-function WriteTransactions(account, transactions)
+function WriteTransactions(_account, transactions)
   for _, transaction in ipairs(transactions) do
     if first then
       first = false
@@ -115,6 +115,6 @@ function WriteTransactions(account, transactions)
   end
 end
 
-function WriteTail(account)
+function WriteTail(_account)
   assert(io.write('\n  ]\n}\n'))
 end
