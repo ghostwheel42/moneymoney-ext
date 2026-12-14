@@ -9,19 +9,23 @@
 Exporter = function(_) end
 Importer = function(_) end
 MM = {
-  localizeDate = function(t)
-    return os.date('%d.%m.%Y', t)
+  localizeDate = function(timestamp)
+    return os.date('%d.%m.%Y', timestamp)
   end,
   -- UTF-32BE to UTF-8 for the importer's \uXXXX escapes (BMP only, like the importer)
-  fromEncoding = function(_, s)
-    local a, b, c, d = s:byte(1, 4)
-    local cp = ((a * 256 + b) * 256 + c) * 256 + d
-    if cp < 0x80 then
-      return string.char(cp)
-    elseif cp < 0x800 then
-      return string.char(0xC0 + math.floor(cp / 0x40), 0x80 + cp % 0x40)
+  fromEncoding = function(_, data)
+    local byte1, byte2, byte3, byte4 = data:byte(1, 4)
+    local codepoint = ((byte1 * 256 + byte2) * 256 + byte3) * 256 + byte4
+    if codepoint < 0x80 then
+      return string.char(codepoint)
+    elseif codepoint < 0x800 then
+      return string.char(0xC0 + math.floor(codepoint / 0x40), 0x80 + codepoint % 0x40)
     end
-    return string.char(0xE0 + math.floor(cp / 0x1000), 0x80 + math.floor(cp / 0x40) % 0x40, 0x80 + cp % 0x40)
+    return string.char(
+      0xE0 + math.floor(codepoint / 0x1000),
+      0x80 + math.floor(codepoint / 0x40) % 0x40,
+      0x80 + codepoint % 0x40
+    )
   end,
 }
 
@@ -29,9 +33,9 @@ dofile('json-export.lua')
 dofile('json-import.lua')
 
 local checks, failures = 0, 0
-local function check(name, ok, detail)
+local function check(name, has_passed, detail)
   checks = checks + 1
-  if not ok then
+  if not has_passed then
     failures = failures + 1
     print('FAIL  ' .. name .. (detail and (': ' .. tostring(detail)) or ''))
   end
@@ -45,18 +49,18 @@ local function export(account, transactions)
   WriteTail(account)
   io.output():close()
   io.output(io.stdout)
-  local h = assert(io.open(file))
-  local data = h:read('a')
-  h:close()
+  local handle = assert(io.open(file))
+  local data = handle:read('a')
+  handle:close()
   os.remove(file)
   return data
 end
 
 local function import(data)
   local file = os.tmpname()
-  local h = assert(io.open(file, 'w'))
-  h:write(data)
-  h:close()
+  local handle = assert(io.open(file, 'w'))
+  handle:write(data)
+  handle:close()
   io.input(file)
   local result = ReadTransactions {}
   io.input():close()
@@ -112,7 +116,7 @@ local empty = import(export(account, {}))
 check('empty export imports', type(empty) == 'table' and #empty == 0, empty)
 
 -- import errors are returned as messages, never raised
-local errors = {
+local error_cases = {
   ['transactionCode 805.0 accepted'] = { '{"transactions":[{"transactionCode":805.0}]}', 'table' },
   ['non-integer transactionCode'] = { '{"transactions":[{"transactionCode":"x"}]}', 'invalid value "x"' },
   ['wrong type'] = { '{"transactions":[{"name":5}]}', 'invalid value 5 for key "name"' },
@@ -122,10 +126,11 @@ local errors = {
   ['unknown key'] = { '{"transactions":[{"foo":1}]}', 'invalid key "foo"' },
   ['eof in string'] = { '{"transactions":[{"name":"abc', 'unexpected eof while parsing string' },
   ['truncated utf-8'] = { '{"transactions":[{"name":"\195', 'invalid utf-8 codepoint' },
+  ['unicode escape'] = { '{"transactions":[{"name":"\\u00e4"}]}', 'table' },
   ['invalid escape'] = { '{"transactions":[{"name":"\\x"}]}', 'invalid escape code' },
   ['empty file'] = { '', 'unexpected eof' },
 }
-for name, case in pairs(errors) do
+for name, case in pairs(error_cases) do
   local ok, result = pcall(import, case[1])
   if case[2] == 'table' then
     check(name, ok and type(result) == 'table', result)

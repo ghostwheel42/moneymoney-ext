@@ -10,78 +10,79 @@ Exporter {
 -- quote a string as JSON (Lua's %q escapes are not valid JSON)
 local escapes =
   { ['"'] = '\\"', ['\\'] = '\\\\', ['\b'] = '\\b', ['\f'] = '\\f', ['\n'] = '\\n', ['\r'] = '\\r', ['\t'] = '\\t' }
-local function json_quote(s)
-  return '"' .. s:gsub('[%c"\\]', function(c)
-    return escapes[c] or string.format('\\u%04x', c:byte())
-  end) .. '"'
+local function json_quote(text)
+  return '"'
+    .. text:gsub('[%c"\\]', function(char)
+      return escapes[char] or string.format('\\u%04x', char:byte())
+    end)
+    .. '"'
 end
 
 -- dump lua table
-local format
-local function dumpTable(arg)
-  local res = {}
+local formatters
+local function dump_table(fields, indent)
+  local lines = {}
   local keys = {}
-  local write = {}
-  local fn, fm
-  for k, v in pairs(arg.table) do
-    fn = format[k]
-    if type(fn) ~= 'function' then
-      fn = format[type(v)]
+  local entries = {}
+  for field, value in pairs(fields) do
+    local formatter = formatters[field]
+    if type(formatter) ~= 'function' then
+      formatter = formatters[type(value)]
     end
-    if type(fn) == 'function' then
-      fm = fn(v, arg.indent)
-      if fm ~= nil then
-        local key = tostring(k)
+    if type(formatter) == 'function' then
+      local formatted = formatter(value, indent)
+      if formatted ~= nil then
+        local key = tostring(field)
         keys[#keys + 1] = key
-        write[key] = string.format('%s%s: %s', arg.indent, json_quote(key), fm)
+        entries[key] = string.format('%s%s: %s', indent, json_quote(key), formatted)
       end
     end
   end
   table.sort(keys)
-  for _, k in ipairs(keys) do
-    res[#res + 1] = write[k]
+  for _, key in ipairs(keys) do
+    lines[#lines + 1] = entries[key]
   end
-  return table.concat(res, ',\n')
+  return table.concat(lines, ',\n')
 end
 
 -- format functions
-local function format_quote(v, _i)
-  if v == '' then
+local function format_string(value, _indent)
+  if value == '' then
     return nil
   else
-    return json_quote(v)
+    return json_quote(value)
   end
 end
 
-local function format_string(v, _i)
-  return string.format('%s', v)
+local function format_literal(value, _indent)
+  return string.format('%s', value)
 end
 
-local function format_date(v, _i)
+local function format_date(value, _indent)
   -- local time, as MoneyMoney and json-import.lua (os.time) treat timestamps
-  return json_quote(os.date('%Y-%m-%dT%T', v))
+  return json_quote(os.date('%Y-%m-%dT%T', value))
 end
 
-local function format_skip(_v, _i)
+local function format_skip(_value, _indent)
   return nil
 end
 
-local function format_table(v, i)
-  if next(v) ~= nil then
-    return string.format('{\n%s\n%s}', dumpTable { table = v, indent = i .. '  ' }, i)
+local function format_table(value, indent)
+  if next(value) ~= nil then
+    return string.format('{\n%s\n%s}', dump_table(value, indent .. '  '), indent)
   else
     return nil
   end
 end
 
--- format specs
-format = {
-  -- fmt by type
-  ['boolean'] = format_string,
-  ['number'] = format_string,
-  ['string'] = format_quote,
+-- formatters by key, then by type
+formatters = {
+  -- by type
+  ['boolean'] = format_literal,
+  ['number'] = format_literal,
+  ['string'] = format_string,
   ['table'] = format_table,
-  -- fmt by key
+  -- by key
   ['balanceDate'] = format_date,
   ['bookingDate'] = format_date,
   ['valueDate'] = format_date,
@@ -89,14 +90,14 @@ format = {
 }
 
 -- export
-local first
-function WriteHeader(account, startDate, endDate, transactionCount)
+local is_first
+function WriteHeader(account, start_date, end_date, transaction_count)
   local comment = string.format(
     '%s: %s - %s (%d transactions)',
     tostring(account.name),
-    MM.localizeDate(startDate),
-    MM.localizeDate(endDate),
-    transactionCount
+    MM.localizeDate(start_date),
+    MM.localizeDate(end_date),
+    transaction_count
   )
   assert(io.write(string.format(
     [[{
@@ -107,13 +108,13 @@ function WriteHeader(account, startDate, endDate, transactionCount)
     json_quote(comment),
     format_table(account, '  ') or '{}'
   )))
-  first = true
+  is_first = true
 end
 
 function WriteTransactions(_account, transactions)
   for _, transaction in ipairs(transactions) do
-    if first then
-      first = false
+    if is_first then
+      is_first = false
     else
       assert(io.write(',\n'))
     end
