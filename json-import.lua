@@ -1,10 +1,10 @@
 -- Copyright (c) 2022-2026 Alexander Graf
 
 Importer {
-  version       = 1.00,
-  format        = 'JSON',
+  version = 1.00,
+  format = 'JSON',
   fileExtension = 'json',
-  description   = 'Import transactions from JSON file'
+  description = 'Import transactions from JSON file',
 }
 
 -- TODO: better display of error location 'while parsing key ...'
@@ -20,14 +20,14 @@ local function skip(str, pos, expect, err_if_missing)
   local nextc = str:sub(pos, pos)
   if nextc == '' then
     -- end of file?
-    error({ msg = 'unexpected eof', pos = pos })
+    error { msg = 'unexpected eof', pos = pos }
   elseif expect == nil then
     -- only skip whitespace?
     return pos, nextc
   elseif nextc ~= expect then
     -- expected character?
     if err_if_missing then
-      error({ msg = string.format('expected %q but found %q', expect, nextc), pos = pos })
+      error { msg = string.format('expected %q but found %q', expect, nextc), pos = pos }
     end
     -- not found
     return pos, false
@@ -46,7 +46,7 @@ local function parse_object(str, pos)
     if key == nil then
       return obj, pos
     elseif not delim_found then
-      error({ msg = 'comma missing between object items', pos = pos })
+      error { msg = 'comma missing between object items', pos = pos }
     else
       pos = skip(str, pos, ':', true)
       obj[key], pos = parse_json(str, pos)
@@ -64,7 +64,7 @@ local function parse_array(str, pos)
     if val == nil then
       return arr, pos
     elseif not delim_found then
-      error({ msg = 'comma missing between array items', pos = pos })
+      error { msg = 'comma missing between array items', pos = pos }
     else
       arr[#arr + 1] = val
       pos, delim_found = skip(str, pos, ',')
@@ -86,7 +86,7 @@ local function parse_string(str, pos, val)
   local nextc = str:sub(pos, pos)
   if nextc == '' then
     -- end of file?
-    error({ msg = 'unexpected eof while parsing string', pos = pos })
+    error { msg = 'unexpected eof while parsing string', pos = pos }
   elseif nextc == '"' then
     -- end of string
     return val, pos + 1
@@ -95,13 +95,13 @@ local function parse_string(str, pos, val)
     nextc = str:sub(pos + 1, pos + 1)
     if nextc == '' then
       -- end of file?
-      error({ msg = 'unexpected eof while parsing backslash escape', pos = pos })
+      error { msg = 'unexpected eof while parsing backslash escape', pos = pos }
     elseif nextc == 'u' then
       -- handle escaped codepoint \uxxxx
       local hex = str:sub(pos + 2, pos + 5)
       local h, l = tonumber(hex:sub(1, 2), 16), tonumber(hex:sub(3, 4), 16)
       if h == nil or l == nil then
-        error({ msg = 'invalid hex escape code in string', token = hex, pos = pos })
+        error { msg = 'invalid hex escape code in string', token = hex, pos = pos }
       else
         local c = MM.fromEncoding('UTF-32BE', '\0\0' .. string.char(h) .. string.char(l))
         return parse_string(str, pos + 5, val .. c)
@@ -111,7 +111,7 @@ local function parse_string(str, pos, val)
       local mapped = escapes[nextc]
       if mapped == nil then
         -- invalid escape code
-        error({ msg = 'invalid escape code in string', token = nextc, pos = pos })
+        error { msg = 'invalid escape code in string', token = nextc, pos = pos }
       else
         return parse_string(str, pos + 1, val .. mapped)
       end
@@ -120,21 +120,23 @@ local function parse_string(str, pos, val)
     -- unicode glyph or invalid codepoint
     local c, s = nextc:byte(), 3
     if c < 0x20 or c > 0xf7 then
-      error({ msg = 'invalid codepoint in string', token = string.format('0x%02x', c), pos = pos })
+      error { msg = 'invalid codepoint in string', token = string.format('0x%02x', c), pos = pos }
     elseif c <= 0xdf then -- 0b110xxxxx: 2-byte glyph
       s = 1
     elseif c <= 0xef then -- 0b1110xxxx: 3-byte glyph
       s = 2
-    end                   -- 0b11110xxx: 4-byte glyph
+    end -- 0b11110xxx: 4-byte glyph
     -- check continuation bytes
     for i = 1, s do
       c = str:sub(pos + i, pos + i):byte()
       if c == nil or c < 128 or c > 191 then -- 0b10xxxxxx
-        error({
+        error {
           msg = 'invalid utf-8 codepoint in string',
-          token = str:sub(pos, pos + s):gsub('.', function(b) return string.format('%02x', b:byte()) end),
-          pos = pos
-        })
+          token = str:sub(pos, pos + s):gsub('.', function(b)
+            return string.format('%02x', b:byte())
+          end),
+          pos = pos,
+        }
       end
     end
     return parse_string(str, pos + s, val .. str:sub(pos, pos + s))
@@ -147,7 +149,7 @@ local function parse_number(str, pos)
   if val ~= nil then
     return val, pos + #num
   end
-  error({ msg = 'invalid number', token = num, pos = pos })
+  error { msg = 'invalid number', token = num, pos = pos }
 end
 
 local literals = { ['true'] = true, ['false'] = false, ['null'] = { nil } }
@@ -157,7 +159,7 @@ local function parse_literal(str, pos)
       return value, pos + #literal
     end
   end
-  error({ msg = 'invalid literal', token = str:match('^%S+', pos), pos = pos })
+  error { msg = 'invalid literal', token = str:match('^%S+', pos), pos = pos }
 end
 
 -- parser lookup table
@@ -186,7 +188,7 @@ function parse_json(str, pos, stop)
   -- call parser
   local parser = parsers[nextc]
   if parser == nil then
-    error({ msg = 'syntax error', pos = pos })
+    error { msg = 'syntax error', pos = pos }
   end
   return parser(str, pos)
 end
@@ -210,10 +212,14 @@ local function validate_date(i, key, value)
     local y, m, d, hh, mm, ss = value:match('^(%d+)%-(%d+)%-(%d+)T(%d+):(%d+):(%d+)$')
     if y then
       -- no isdst: os.time then determines DST itself (isdst = false shifts summer dates by 1h)
-      return os.time({
-        year = tonumber(y), month = tonumber(m), day = tonumber(d),
-        hour = tonumber(hh), min = tonumber(mm), sec = tonumber(ss),
-      })
+      return os.time {
+        year = tonumber(y),
+        month = tonumber(m),
+        day = tonumber(d),
+        hour = tonumber(hh),
+        min = tonumber(mm),
+        sec = tonumber(ss),
+      }
     end
   end
   invalid_value(i, key, value)
@@ -245,36 +251,36 @@ local function validate_ignore(_i, _key, _value)
 end
 
 local validators = {
-  ['name']              = validate_string,
-  ['accountNumber']     = validate_string,
-  ['bankCode']          = validate_string,
-  ['amount']            = validate_float,
-  ['currency']          = validate_string,
-  ['bookingDate']       = validate_date,
-  ['valueDate']         = validate_date,
-  ['purpose']           = validate_string,
-  ['transactionCode']   = validate_int,
-  ['textKeyExtension']  = validate_int,
-  ['purposeCode']       = validate_string,
-  ['bookingKey']        = validate_string,
-  ['bookingText']       = validate_string,
-  ['primanotaNumber']   = validate_string,
-  ['batchReference']    = validate_string,
+  ['name'] = validate_string,
+  ['accountNumber'] = validate_string,
+  ['bankCode'] = validate_string,
+  ['amount'] = validate_float,
+  ['currency'] = validate_string,
+  ['bookingDate'] = validate_date,
+  ['valueDate'] = validate_date,
+  ['purpose'] = validate_string,
+  ['transactionCode'] = validate_int,
+  ['textKeyExtension'] = validate_int,
+  ['purposeCode'] = validate_string,
+  ['bookingKey'] = validate_string,
+  ['bookingText'] = validate_string,
+  ['primanotaNumber'] = validate_string,
+  ['batchReference'] = validate_string,
   ['endToEndReference'] = validate_string,
-  ['mandateReference']  = validate_string,
-  ['creditorId']        = validate_string,
-  ['returnReason']      = validate_string,
-  ['booked']            = validate_bool,
-  ['category']          = validate_string,
-  ['comment']           = validate_string,
-  ['type']              = validate_ignore,
-  ['checkmark']         = validate_ignore,
+  ['mandateReference'] = validate_string,
+  ['creditorId'] = validate_string,
+  ['returnReason'] = validate_string,
+  ['booked'] = validate_bool,
+  ['category'] = validate_string,
+  ['comment'] = validate_string,
+  ['type'] = validate_ignore,
+  ['checkmark'] = validate_ignore,
 }
 
 -- import
 function ReadTransactions(_account)
   -- read file
-  local data = assert(io.read("*all"))
+  local data = assert(io.read('*all'))
 
   -- parse json
   local status, result = pcall(parse_json, data, 1)

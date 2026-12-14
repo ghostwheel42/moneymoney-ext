@@ -1,14 +1,15 @@
 -- Copyright (c) 2022-2026 Alexander Graf
 
 Exporter {
-  version       = 1.00,
-  format        = 'JSON',
+  version = 1.00,
+  format = 'JSON',
   fileExtension = 'json',
-  description   = 'Export transactions as JSON file'
+  description = 'Export transactions as JSON file',
 }
 
 -- quote a string as JSON (Lua's %q escapes are not valid JSON)
-local escapes = { ['"'] = '\\"', ['\\'] = '\\\\', ['\b'] = '\\b', ['\f'] = '\\f', ['\n'] = '\\n', ['\r'] = '\\r', ['\t'] = '\\t' }
+local escapes =
+  { ['"'] = '\\"', ['\\'] = '\\\\', ['\b'] = '\\b', ['\f'] = '\\f', ['\n'] = '\\n', ['\r'] = '\\r', ['\t'] = '\\t' }
 local function json_quote(s)
   return '"' .. s:gsub('[%c"\\]', function(c)
     return escapes[c] or string.format('\\u%04x', c:byte())
@@ -18,8 +19,8 @@ end
 -- dump lua table
 local format
 local function dumpTable(arg)
-  local res   = {}
-  local keys  = {}
+  local res = {}
+  local keys = {}
   local write = {}
   local fn, fm
   for k, v in pairs(arg.table) do
@@ -76,30 +77,35 @@ end
 -- format specs
 format = {
   -- fmt by type
-  ['boolean']     = format_string,
-  ['number']      = format_string,
-  ['string']      = format_quote,
-  ['table']       = format_table,
+  ['boolean'] = format_string,
+  ['number'] = format_string,
+  ['string'] = format_quote,
+  ['table'] = format_table,
   -- fmt by key
   ['balanceDate'] = format_date,
   ['bookingDate'] = format_date,
-  ['valueDate']   = format_date,
-  ['id']          = format_skip,
+  ['valueDate'] = format_date,
+  ['id'] = format_skip,
 }
 
 -- export
 local first
 function WriteHeader(account, startDate, endDate, transactionCount)
-  local comment = string.format('%s: %s - %s (%d transactions)',
+  local comment = string.format(
+    '%s: %s - %s (%d transactions)',
     tostring(account.name),
-    MM.localizeDate(startDate), MM.localizeDate(endDate),
-    transactionCount)
-  assert(io.write(string.format([[{
+    MM.localizeDate(startDate),
+    MM.localizeDate(endDate),
+    transactionCount
+  )
+  assert(io.write(string.format(
+    [[{
   "comment": %s,
   "account": %s,
   "transactions": [
 ]],
-    json_quote(comment), format_table(account, '  ') or '{}'
+    json_quote(comment),
+    format_table(account, '  ') or '{}'
   )))
   first = true
 end
