@@ -22,3 +22,7 @@ This repository contains some extensions for [MoneyMoney](https://moneymoney-app
 - Select the account you want to import into
 - Select `Account`/`Import Transactions...`
 - Choose the `JSON` format, select the file you want to import and press `Import`
+
+## Development
+
+Format with `stylua .` and lint with `selene .`; configs are `stylua.toml`, `selene.toml` and the MoneyMoney API definition `moneymoney.yml`.

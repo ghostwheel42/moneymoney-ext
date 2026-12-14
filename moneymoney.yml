@@ -1,0 +1,29 @@
+---
+# selene standard library: Lua 5.1 plus the MoneyMoney extension API
+# (https://moneymoney.app/api/)
+base: lua51
+name: moneymoney
+globals:
+  # error() accepts any value; the importer raises tables
+  error:
+    args:
+      - type: any
+      - required: false
+        type: number
+  MM:
+    any: true
+  Exporter:
+    args:
+      - type: table
+  Importer:
+    args:
+      - type: table
+  # entry points called by MoneyMoney
+  WriteHeader:
+    property: new-fields
+  WriteTransactions:
+    property: new-fields
+  WriteTail:
+    property: new-fields
+  ReadTransactions:
+    property: new-fields
