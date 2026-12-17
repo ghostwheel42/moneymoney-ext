@@ -1,0 +1,33 @@
+# OS and editors
+.DS_Store
+.idea
+*.code-workspace
+
+# backups and vim swap files
+*.bak
+*~
+.sw[a-p]
+.*.sw[a-p]
+.*.s[a-v][a-z]
+
+# local work and build directories, Task state and local Taskfile overrides
+tmp
+work
+.build
+.task
+/Taskfile.yml
+/Taskfile.yaml
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.coverage
+
+# local environment and secrets
+.env*
+/local.env
