@@ -1,4 +1,4 @@
--- Copyright (c) 2022-2025 Alexander Graf
+-- Copyright (c) 2022-2026 Alexander Graf
 
 Exporter {
   version       = 1.00,
@@ -6,6 +6,14 @@ Exporter {
   fileExtension = 'json',
   description   = 'Export transactions as JSON file'
 }
+
+-- quote a string as JSON (Lua's %q escapes are not valid JSON)
+local escapes = { ['"'] = '\\"', ['\\'] = '\\\\', ['\b'] = '\\b', ['\f'] = '\\f', ['\n'] = '\\n', ['\r'] = '\\r', ['\t'] = '\\t' }
+local function json_quote(s)
+  return '"' .. s:gsub('[%c"\\]', function(c)
+    return escapes[c] or string.format('\\u%04x', c:byte())
+  end) .. '"'
+end
 
 -- dump lua table
 local format
@@ -22,8 +30,9 @@ local function dumpTable(arg)
     if type(fn) == 'function' then
       fm = fn(v, arg.indent)
       if fm ~= nil then
-        keys[#keys + 1] = k
-        write[k] = string.format('%s%q: %s', arg.indent, k, fm)
+        local key = tostring(k)
+        keys[#keys + 1] = key
+        write[key] = string.format('%s%s: %s', arg.indent, json_quote(key), fm)
       end
     end
   end
@@ -39,7 +48,7 @@ local function format_quote(v, i)
   if v == '' then
     return nil
   else
-    return string.format('%q', v)
+    return json_quote(v)
   end
 end
 
@@ -48,7 +57,8 @@ local function format_string(v, i)
 end
 
 local function format_date(v, i)
-  return string.format('%q', os.date('!%Y-%m-%dT%T', v))
+  -- local time, as MoneyMoney and json-import.lua (os.time) treat timestamps
+  return json_quote(os.date('%Y-%m-%dT%T', v))
 end
 
 local function format_skip(v, i)
@@ -56,7 +66,7 @@ local function format_skip(v, i)
 end
 
 local function format_table(v, i)
-  if type(next(v)) ~= 'nil' then
+  if next(v) ~= nil then
     return string.format('{\n%s\n%s}', dumpTable { table = v, indent = i .. '  ' }, i)
   else
     return nil
@@ -80,14 +90,16 @@ format = {
 -- export
 local first
 function WriteHeader(account, startDate, endDate, transactionCount)
+  local comment = string.format('%s: %s - %s (%d transactions)',
+    tostring(account.name),
+    MM.localizeDate(startDate), MM.localizeDate(endDate),
+    transactionCount)
   assert(io.write(string.format([[{
-  "comment": "%s: %s - %s (%d transactions)",
+  "comment": %s,
   "account": %s,
   "transactions": [
 ]],
-    account.name,
-    MM.localizeDate(startDate), MM.localizeDate(endDate),
-    transactionCount, format_table(account, '  ')
+    json_quote(comment), format_table(account, '  ') or '{}'
   )))
   first = true
 end
@@ -99,7 +111,7 @@ function WriteTransactions(account, transactions)
     else
       assert(io.write(',\n'))
     end
-    assert(io.write('    ', format_table(transaction, '    ')))
+    assert(io.write('    ', format_table(transaction, '    ') or '{}'))
   end
 end
 

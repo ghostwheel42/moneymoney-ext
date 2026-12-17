@@ -1,4 +1,4 @@
--- Copyright (c) 2022-2025 Alexander Graf
+-- Copyright (c) 2022-2026 Alexander Graf
 
 Importer {
   version       = 1.00,
@@ -18,9 +18,9 @@ local function skip(str, pos, expect, err_if_missing)
   pos = pos + #str:match('^[ \r\n\t]*', pos)
   -- get next character
   local nextc = str:sub(pos, pos)
-  if nextc == nil then
+  if nextc == '' then
     -- end of file?
-    error({ msg = 'unexpected eof' })
+    error({ msg = 'unexpected eof', pos = pos })
   elseif expect == nil then
     -- only skip whitespace?
     return pos, nextc
@@ -84,18 +84,18 @@ local function parse_string(str, pos, val)
   end
   -- get next character
   local nextc = str:sub(pos, pos)
-  if nextc == nil then
+  if nextc == '' then
     -- end of file?
-    error({ msg = 'unexpected eof while parsing string' })
+    error({ msg = 'unexpected eof while parsing string', pos = pos })
   elseif nextc == '"' then
     -- end of string
     return val, pos + 1
   elseif nextc == '\\' then
     -- backslash escape
     nextc = str:sub(pos + 1, pos + 1)
-    if nextc == nil then
+    if nextc == '' then
       -- end of file?
-      error({ msg = 'unexpected eof while parsing backslash escape' })
+      error({ msg = 'unexpected eof while parsing backslash escape', pos = pos })
     elseif nextc == 'u' then
       -- handle escaped codepoint \uxxxx
       local hex = str:sub(pos + 2, pos + 5)
@@ -129,7 +129,7 @@ local function parse_string(str, pos, val)
     -- check continuation bytes
     for i = 1, s do
       c = str:sub(pos + i, pos + i):byte()
-      if c < 128 or c > 191 then -- 0b10xxxxxx
+      if c == nil or c < 128 or c > 191 then -- 0b10xxxxxx
         error({
           msg = 'invalid utf-8 codepoint in string',
           token = str:sub(pos, pos + s):gsub('.', function(c) return string.format('%02x', c:byte()) end),
@@ -188,43 +188,52 @@ function parse_json(str, pos, stop)
 end
 
 -- validation
+local function invalid_value(i, key, value)
+  local shown = type(value) == 'string' and string.format('%q', value) or tostring(value)
+  -- level 0: no "file:line:" prefix in the message shown to the user
+  error(string.format('invalid value %s for key %q in transaction #%d', shown, key, i), 0)
+end
+
 local function validate_string(i, key, value)
   if type(value) == 'string' then
     return value
   end
-  error(string.format('invalid value %q for key %q in transaction #%d', value, key, i))
+  invalid_value(i, key, value)
 end
 
 local function validate_date(i, key, value)
   if type(value) == 'string' then
     local y, m, d, hh, mm, ss = value:match('^(%d+)%-(%d+)%-(%d+)T(%d+):(%d+):(%d+)$')
-    if y ~= nil then
-      return os.time({ year = y, month = m, day = d, hour = hh, min = mm, sec = ss, isdst = false })
+    if y then
+      -- no isdst: os.time then determines DST itself (isdst = false shifts summer dates by 1h)
+      return os.time({
+        year = tonumber(y), month = tonumber(m), day = tonumber(d),
+        hour = tonumber(hh), min = tonumber(mm), sec = tonumber(ss),
+      })
     end
   end
-  error(string.format('invalid value %q for key %q in transaction #%d', value, key, i))
+  invalid_value(i, key, value)
 end
 
 local function validate_int(i, key, value)
-  --  if math.type(value) == 'integer' then
-  if value == math.floor(value) then
+  if type(value) == 'number' and value == math.floor(value) then
     return value
   end
-  error(string.format('invalid value %q for key %q in transaction #%d', value, key, i))
+  invalid_value(i, key, value)
 end
 
 local function validate_float(i, key, value)
   if type(value) == 'number' then
     return value
   end
-  error(string.format('invalid value %q for key %q in transaction #%d', value, key, i))
+  invalid_value(i, key, value)
 end
 
 local function validate_bool(i, key, value)
   if value == true or value == false then
     return value
   end
-  error(string.format('invalid value %q for key %q in transaction #%d', value, key, i))
+  invalid_value(i, key, value)
 end
 
 local function validate_ignore(i, key, value)
@@ -265,10 +274,11 @@ function ReadTransactions(account)
 
   -- parse json
   local status, result = pcall(parse_json, data, 1)
-  if not result then
-    return 'Invalid JSON: unknown error'
-  elseif not status then
-    local err = 'Invalid JSON: ' .. (result.msg or result)
+  if not status then
+    if type(result) ~= 'table' then
+      return 'Invalid JSON: ' .. tostring(result)
+    end
+    local err = 'Invalid JSON: ' .. tostring(result.msg)
     if result.token then
       err = err .. string.format(' %q', result.token)
     end
@@ -277,17 +287,22 @@ function ReadTransactions(account)
       err = err .. string.format(' at position #%d (line %d)', result.pos, line)
     end
     return err
+  elseif type(result) ~= 'table' then
+    return 'JSON does not contain the key "transactions"'
   end
 
   -- validate transactions
   local trans = result['transactions']
-  local ttype = type(trans)
-  if ttype == nil then
+  if trans == nil then
     return 'JSON does not contain the key "transactions"'
-  elseif ttype ~= 'table' or type(trans[1]) == nil then
+  elseif type(trans) ~= 'table' or (next(trans) ~= nil and trans[1] == nil) then
+    -- an empty array is valid (export of zero transactions)
     return 'The key "transactions" is not an array'
   end
   for i, transaction in ipairs(trans) do
+    if type(transaction) ~= 'table' then
+      return string.format('transaction #%d is not an object', i)
+    end
     for k, v in pairs(transaction) do
       if validators[k] == nil then
         return string.format('invalid key %q in transaction #%d', k, i)
@@ -297,10 +312,8 @@ function ReadTransactions(account)
       if not status then
         return checked
       end
-      -- delete key if nil
-      if checked ~= nil then
-        transaction[k] = checked
-      end
+      -- nil deletes the key (clearing existing fields during pairs() is allowed)
+      transaction[k] = checked
     end
   end
   return trans

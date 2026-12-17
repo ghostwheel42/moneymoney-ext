@@ -2,9 +2,9 @@
 
 This repository contains some extensions for [MoneyMoney](https://moneymoney-app.com/).
 
-## json export & import
+## JSON export & import
 
-`json-export.lua` and `json-import.lua` allow to export and import transactions to/from json.
+`json-export.lua` and `json-import.lua` allow to export and import transactions to/from JSON.
 
 ### Installation
 
